@@ -1,6 +1,6 @@
-﻿import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { QualityRequirement, TaskType, Workload } from "../types/workload";
-import { ModelSelector } from "./ModelSelector";
+import { ModelSelector } from "./ModelSelector.tsx";
 
 interface Props {
   workloads: Workload[];
