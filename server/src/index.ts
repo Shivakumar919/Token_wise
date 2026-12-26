@@ -4,6 +4,7 @@ import cors from "cors";
 import aiRoutes from "./routes/ai.routes.js";
 import leadRoutes from "./routes/leadRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
+import { handlePublicReportMetaHtml } from "./controllers/publicReportController.js";
 import { isSupabaseConfigured, supabase } from "./config/supabase.js";
 
 const app = express();
@@ -35,6 +36,7 @@ app.get("/api/test-db", async (_req, res) => {
 app.use("/api/ai", aiRoutes);
 app.use("/api/leads", leadRoutes);
 app.use("/api/reports", reportRoutes);
+app.get("/report/:id", handlePublicReportMetaHtml);
 
 const port = Number(process.env.PORT ?? 5000);
 app.listen(port, () => {

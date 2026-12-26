@@ -17,7 +17,14 @@ import { SummaryCards } from "./components/SummaryCards";
 import { SavingsChart } from "./components/SavingsChart";
 import { ComparisonTable } from "./components/ComparisonTable";
 import { analyzeWorkloads } from "./services/costEngine";
-import { extractWorkloadsAPI, saveLeadAndReportAPI, type LeadCapturePayload } from "./services/api";
+import {
+  extractWorkloadsAPI,
+  saveLeadAndReportAPI,
+  createPublicReportAPI,
+  disablePublicReportAPI,
+  type LeadCapturePayload,
+} from "./services/api";
+import { PublicReportPage } from "./pages/PublicReportPage";
 import {
   WorkloadZodSchema,
   parseTextToWorkloadFallback,
@@ -142,6 +149,15 @@ export default function App() {
     message: string;
     reportUrl?: string;
   } | null>(null);
+  const [publicShare, setPublicShare] = useState<{
+    id: string;
+    url: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [viewingPublicId, setViewingPublicId] = useState<string | null>(() => {
+    const match = window.location.pathname.match(/^\/report\/([a-zA-Z0-9_-]+)/);
+    return match ? match[1] : null;
+  });
 
   const activeWorkloads = activeItem?.workloads ?? [];
   const analysis = useMemo(
@@ -282,6 +298,18 @@ export default function App() {
       source: "manual",
     });
   };
+
+  if (viewingPublicId) {
+    return (
+      <PublicReportPage
+        reportId={viewingPublicId}
+        onBackToApp={() => {
+          window.history.pushState({}, "", "/");
+          setViewingPublicId(null);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex h-screen bg-white text-neutral-900 antialiased">
@@ -452,7 +480,7 @@ export default function App() {
                 }`}
               >
                 <FileCode2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Zod Schema</span>
+                <span className="hidden sm:inline">Schema</span>
               </button>
             </div>
           )}
@@ -733,6 +761,103 @@ export default function App() {
                           )}
                         </div>
                       </form>
+                    </div>
+
+                    {/* Share Public Report (Growth Loop) */}
+                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-neutral-900">
+                            Share Public Report
+                          </h3>
+                          <p className="mt-0.5 text-xs text-neutral-500">
+                            Generates a sanitized public URL (hides email, company, and personal info).
+                          </p>
+                        </div>
+                        {!publicShare ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await createPublicReportAPI({
+                                currentMonthlyCost: analysis.currentMonthlyCost,
+                                optimizedMonthlyCost: analysis.optimizedMonthlyCost,
+                                monthlySavings: analysis.monthlySavings,
+                                workloads: analysis.workloads.map((w) => ({
+                                  provider: w.workload.provider,
+                                  currentModel: w.workload.model,
+                                  recommendedProvider: w.recommendedModel.provider,
+                                  recommendedModel: w.recommendedModel.name,
+                                  monthlyRequests: w.workload.monthlyRequests,
+                                  inputTokens: w.workload.inputTokens,
+                                  outputTokens: w.workload.outputTokens,
+                                  currentCost: w.currentCost,
+                                  optimizedCost: w.optimizedCost,
+                                  savings: w.savings.total,
+                                  reason:
+                                    w.topModels.find((m) => m.badge === "Recommended")?.reason ??
+                                    "Optimized for task type and quality.",
+                                })),
+                              });
+                              if (res.success && res.publicId && res.publicUrl) {
+                                setPublicShare({ id: res.publicId, url: res.publicUrl });
+                              }
+                            }}
+                            className="rounded-lg bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-neutral-700"
+                          >
+                            Generate Public Link
+                          </button>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(publicShare.url);
+                                setCopiedLink(true);
+                                setTimeout(() => setCopiedLink(false), 2000);
+                              }}
+                              className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                            >
+                              {copiedLink ? "Copied!" : "Copy Public Link"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.history.pushState({}, "", `/report/${publicShare.id}`);
+                                setViewingPublicId(publicShare.id);
+                              }}
+                              className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                            >
+                              Preview Public Report
+                            </button>
+                            <a
+                              href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(publicShare.url)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                            >
+                              Share on LinkedIn
+                            </a>
+                            <a
+                              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`We could save $${analysis.monthlySavings.toFixed(0)}/mo on AI APIs using TokenWise:`)}&url=${encodeURIComponent(publicShare.url)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100"
+                            >
+                              Share on X
+                            </a>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await disablePublicReportAPI(publicShare.id);
+                                setPublicShare(null);
+                              }}
+                              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                            >
+                              Disable Public Link
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

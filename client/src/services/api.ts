@@ -140,3 +140,82 @@ export async function saveLeadAndReportAPI(
     };
   }
 }
+
+
+export interface PublicReportData {
+  id: string;
+  createdAt: string;
+  modelsAnalyzed: number;
+  monthlyTokenVolume: number;
+  currentMonthlyCost: number;
+  optimizedMonthlyCost: number;
+  monthlySavings: number;
+  reductionPct: number;
+  workloads: Array<{
+    provider: string;
+    currentModel: string;
+    recommendedProvider: string;
+    recommendedModel: string;
+    monthlyRequests: number;
+    inputTokens: number;
+    outputTokens: number;
+    currentCost: number;
+    optimizedCost: number;
+    savings: number;
+    reason: string;
+  }>;
+}
+
+export async function createPublicReportAPI(
+  payload: Record<string, unknown>
+): Promise<{ success: boolean; publicId?: string; publicUrl?: string; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/reports/share`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as {
+      success?: boolean;
+      publicId?: string;
+      publicUrl?: string;
+      error?: string;
+    };
+    if (!res.ok || !json.success) {
+      return { success: false, error: json.error ?? "Failed to create public report" };
+    }
+    return { success: true, publicId: json.publicId, publicUrl: json.publicUrl };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Network error" };
+  }
+}
+
+export async function fetchPublicReportAPI(
+  id: string
+): Promise<{ success: boolean; report?: PublicReportData; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/reports/public/${encodeURIComponent(id)}`);
+    const json = (await res.json()) as {
+      success?: boolean;
+      report?: PublicReportData;
+      error?: string;
+    };
+    if (!res.ok || !json.success || !json.report) {
+      return { success: false, error: json.error ?? "Public report not found" };
+    }
+    return { success: true, report: json.report };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Network error" };
+  }
+}
+
+export async function disablePublicReportAPI(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/reports/share/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
