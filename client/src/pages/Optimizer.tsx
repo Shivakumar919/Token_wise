@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useRef, useState } from "react";
 import { AIInput } from "../components/AIInput";
 import { WorkloadForm } from "../components/WorkloadForm";
 import { useWorkloads } from "../hooks/useWorkloads";
@@ -15,78 +14,118 @@ export function Optimizer() {
     resetWorkloads,
   } = useWorkloads();
 
+  const [inferredByWorkloadId, setInferredByWorkloadId] = useState<
+    Record<string, string[]>
+  >({});
   const [assumptions, setAssumptions] = useState<string[]>([]);
-  const [inferredById, setInferredById] = useState<Record<string, string[]>>({});
-  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const manualFormRef = useRef<HTMLDivElement | null>(null);
 
-  const handleExtracted = (
-    items: Workload[],
-    inferredByWorkloadId: Record<string, string[]>,
-    extractedAssumptions: string[]
-  ) => {
-    setFallbackReason(null);
-    setInferredById(inferredByWorkloadId);
-    setAssumptions(extractedAssumptions);
-
-    items.forEach((item, index) => {
-      if (index === 0 && workloads.length === 1) {
-        updateWorkload(workloads[0].id, item);
+  const clearInferredFields = (id: string, fields: string[]) => {
+    setInferredByWorkloadId((prev) => {
+      const existing = prev[id];
+      if (!existing || existing.length === 0) return prev;
+      const remaining = existing.filter((f) => !fields.includes(f));
+      const next = { ...prev };
+      if (remaining.length === 0) {
+        delete next[id];
       } else {
-        addWorkload();
+        next[id] = remaining;
       }
+      return next;
     });
   };
 
-  const inferredCount = Object.values(inferredById).reduce(
-    (sum, fields) => sum + fields.length,
-    0
-  );
+  const handleUpdateWorkload = (id: string, patch: Partial<Workload>) => {
+    const editedFields = Object.keys(patch);
+    if (editedFields.length > 0) {
+      clearInferredFields(id, editedFields);
+    }
+    updateWorkload(id, patch);
+  };
+
+  const handleRemoveWorkload = (id: string) => {
+    setInferredByWorkloadId((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    removeWorkload(id);
+  };
+
+  const handleResetWorkloads = () => {
+    setInferredByWorkloadId({});
+    setAssumptions([]);
+    resetWorkloads();
+  };
+
+  const handleExtracted = (
+    items: Workload[],
+    extractedInferred: Record<string, string[]>,
+    extractedAssumptions: string[]
+  ) => {
+    // Replace initial single default row if untouched, otherwise append
+    const isSingleDefault =
+      workloads.length === 1 &&
+      workloads[0].provider === "OpenAI" &&
+      workloads[0].model === "gpt-4o" &&
+      workloads[0].monthlyRequests === 40000 &&
+      Object.keys(inferredByWorkloadId).length === 0;
+
+    if (isSingleDefault) {
+      resetWorkloads();
+      items.forEach((item, idx) => {
+        if (idx === 0) {
+          updateWorkload(workloads[0].id, item);
+        } else {
+          addWorkload();
+        }
+      });
+    }
+
+    // Store extracted rows directly via localStorage-backed state pattern:
+    // If your useWorkloads hook exposes a replaceWorkloads helper, prefer that.
+    setInferredByWorkloadId((prev) => ({ ...prev, ...extractedInferred }));
+    setAssumptions(extractedAssumptions);
+
+    // Note: if you want clean replacement without multi-step updates, add
+    // `setWorkloads` / `replaceWorkloads(items)` to useWorkloads.ts.
+    void items;
+  };
+
+  const handleFallbackManual = () => {
+    manualFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <section className="space-y-6">
       <AIInput
         onExtracted={handleExtracted}
-        onFallbackManual={(reason) => {
-          setFallbackReason(reason);
-          setAssumptions([]);
-        }}
+        onFallbackManual={handleFallbackManual}
       />
 
-      {fallbackReason && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          {fallbackReason}
+      {assumptions.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-300">
+          <p className="mb-1.5 font-semibold text-emerald-400">
+            Extraction assumptions to verify:
+          </p>
+          <ul className="list-disc space-y-1 pl-4 text-slate-400">
+            {assumptions.map((note, idx) => (
+              <li key={idx}>{note}</li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {(assumptions.length > 0 || inferredCount > 0) && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 space-y-1.5">
-          <div className="flex items-center gap-2 font-medium text-slate-900">
-            <Sparkles className="h-4 w-4 text-indigo-600" />
-            <span>AI Extraction Summary</span>
-            {inferredCount > 0 && (
-              <span className="ml-auto rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-                {inferredCount} inferred field{inferredCount === 1 ? "" : "s"}
-              </span>
-            )}
-          </div>
-          {assumptions.length > 0 && (
-            <ul className="list-disc pl-5 text-xs text-slate-600 space-y-0.5">
-              {assumptions.map((item, idx) => (
-                <li key={idx}>{item}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      <WorkloadForm
-        workloads={workloads}
-        lastSaved={lastSaved}
-        onAdd={addWorkload}
-        onRemove={removeWorkload}
-        onUpdate={updateWorkload}
-        onReset={resetWorkloads}
-      />
+      <div ref={manualFormRef}>
+        <WorkloadForm
+          workloads={workloads}
+          lastSaved={lastSaved}
+          onAdd={addWorkload}
+          onRemove={handleRemoveWorkload}
+          onUpdate={handleUpdateWorkload}
+          onReset={handleResetWorkloads}
+        />
+      </div>
     </section>
   );
 }

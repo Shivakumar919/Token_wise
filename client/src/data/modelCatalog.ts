@@ -6,6 +6,15 @@ export const MODEL_CATALOG: Record<ProviderName, ModelOption[]> = {
     { id: "gpt-4o-mini", name: "GPT-4o mini", tier: "mid" },
     { id: "gpt-4.1-nano", name: "GPT-4.1 nano", tier: "small" },
   ],
+  Google: [
+    { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", tier: "flagship" },
+    { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash", tier: "mid" },
+    { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash-Lite", tier: "small" },
+  ],
+  xAI: [
+    { id: "grok-3", name: "Grok 3", tier: "flagship" },
+    { id: "grok-3-mini", name: "Grok 3 Mini", tier: "mid" },
+  ],
   Anthropic: [
     { id: "claude-sonnet-4", name: "Claude Sonnet 4", tier: "flagship" },
     { id: "claude-3-5-sonnet", name: "Claude 3.5 Sonnet", tier: "mid" },

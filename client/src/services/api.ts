@@ -76,3 +76,67 @@ export async function extractWorkloadsAPI(
     };
   }
 }
+
+
+export interface LeadCapturePayload {
+  email: string;
+  company?: string;
+  role?: string;
+  monthlySpend?: "below_50" | "50_200" | "200_1000" | "1000_5000" | "above_5000";
+}
+
+export async function saveLeadAndReportAPI(
+  lead: LeadCapturePayload,
+  reportData: Record<string, unknown>
+): Promise<{
+  success: boolean;
+  emailSent?: boolean;
+  reportUrl?: string;
+  error?: string;
+}> {
+  try {
+    const leadRes = await fetch(`${API_BASE_URL}/api/leads`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lead),
+    });
+    const leadJson = (await leadRes.json()) as {
+      success?: boolean;
+      lead?: { id?: string };
+      error?: string;
+    };
+    if (!leadRes.ok || !leadJson.success) {
+      return { success: false, error: leadJson.error ?? "Failed to save lead" };
+    }
+
+    const reportRes = await fetch(`${API_BASE_URL}/api/reports`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        leadId: leadJson.lead?.id,
+        email: lead.email,
+        reportData,
+      }),
+    });
+    const reportJson = (await reportRes.json()) as {
+      success?: boolean;
+      emailSent?: boolean;
+      reportUrl?: string;
+      error?: string;
+    };
+    if (!reportRes.ok || !reportJson.success) {
+      return { success: false, error: reportJson.error ?? "Failed to save report" };
+    }
+
+    return {
+      success: true,
+      emailSent: reportJson.emailSent,
+      reportUrl: reportJson.reportUrl,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Network error",
+    };
+  }
+}

@@ -1,9 +1,11 @@
 export type ProviderName =
   | "OpenAI"
   | "Anthropic"
+  | "Google"
   | "Google Gemini"
   | "Mistral"
   | "DeepSeek"
+  | "xAI"
   | "Groq";
 
 export type TaskType =
@@ -12,9 +14,11 @@ export type TaskType =
   | "summarization"
   | "extraction"
   | "code"
+  | "rag_qa"
+  | "agentic"
   | "other";
 
-export type QualityRequirement = "frontier" | "good_enough" | "strict";
+export type QualityRequirement = "frontier" | "good_enough" | "cheapest" | "strict";
 
 export type ModelTier = "flagship" | "mid" | "small";
 
