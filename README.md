@@ -10,11 +10,11 @@ TokenWise is a deterministic LLM API cost optimization tool that analyzes multi-
 
 ## Demo Video
 
-- `[PLACEHOLDER: Link to Demo Video]`
+- `https://youtu.be/mqfC9CVlH3o`
 
 ## Deployed URL
 
-- `[PLACEHOLDER: Deployed Vercel Frontend URL]`
+- `https://tokenwise-red-five.vercel.app/`
 - `[PLACEHOLDER: Deployed Render Backend URL]`
 
 ## Quick Start
