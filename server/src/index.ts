@@ -12,13 +12,16 @@ import { isSupabaseConfigured, supabase } from "./config/supabase.js";
 
 const app = express();
 
+const allowedOrigin = (
+  process.env.CLIENT_ORIGIN ??
+  process.env.FRONTEND_URL ??
+  "http://localhost:5173"
+).replace(/\/+$/, "");
+
 // Middleware
 app.use(
   cors({
-    origin:
-      process.env.CLIENT_ORIGIN ??
-      process.env.FRONTEND_URL ??
-      "http://localhost:5173",
+    origin: allowedOrigin,
   })
 );
 

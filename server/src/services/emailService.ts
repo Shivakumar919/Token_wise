@@ -6,8 +6,16 @@ const frontendUrl = (process.env.FRONTEND_URL ?? "http://localhost:5173").replac
 
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
-export async function sendReportEmail(toEmail: string, reportToken: string) {
-  const reportUrl = `${frontendUrl}/?report=${encodeURIComponent(reportToken)}`;
+export async function sendReportEmail(
+  toEmail: string,
+  reportToken: string,
+  originUrl?: string
+) {
+  const baseUrl = (process.env.FRONTEND_URL ?? originUrl ?? "http://localhost:5173").replace(
+    /\/+$/,
+    ""
+  );
+  const reportUrl = `${baseUrl}/?report=${encodeURIComponent(reportToken)}`;
 
   if (!resend) {
     return {

@@ -1132,7 +1132,18 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setInputMode("form")}
+                  onClick={() => {
+                    if (input.trim()) {
+                      try {
+                        const { workload } = parseTextToWorkloadFallback(input.trim());
+                        const { id: _id, ...rest } = workload;
+                        setFormDraft(rest);
+                      } catch {
+                        // Keep existing formDraft if text cannot be parsed
+                      }
+                    }
+                    setInputMode("form");
+                  }}
                   className={`rounded-md px-2.5 py-1 transition ${
                     inputMode === "form"
                       ? "bg-white text-neutral-900 shadow-2xs"

@@ -18,14 +18,20 @@ export async function handleCreateReport(req: Request, res: Response) {
 
   try {
     const report = await createReport(parsed.data);
+    const baseUrl = (
+      process.env.FRONTEND_URL ??
+      req.get("origin") ??
+      "http://localhost:5173"
+    ).replace(/\/+$/, "");
+
     let emailStatus: { sent: boolean; reason?: string; reportUrl: string } = {
       sent: false,
-      reportUrl: `${(process.env.FRONTEND_URL ?? "http://localhost:5173").replace(/\/+$/, "")}/?report=${encodeURIComponent(report.token)}`,
+      reportUrl: `${baseUrl}/?report=${encodeURIComponent(report.token)}`,
     };
 
     if (parsed.data.email) {
       try {
-        emailStatus = await sendReportEmail(parsed.data.email, report.token);
+        emailStatus = await sendReportEmail(parsed.data.email, report.token, baseUrl);
       } catch (emailErr) {
         emailStatus = {
           sent: false,
