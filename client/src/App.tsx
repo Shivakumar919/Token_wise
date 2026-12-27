@@ -1133,9 +1133,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (input.trim()) {
+                    if (inputText.trim()) {
                       try {
-                        const { workload } = parseTextToWorkloadFallback(input.trim());
+                        const { workload } = parseTextToWorkloadFallback(inputText.trim());
                         const { id: _id, ...rest } = workload;
                         setFormDraft(rest);
                       } catch {
