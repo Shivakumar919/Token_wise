@@ -24,18 +24,6 @@ app.use(
 
 app.use(express.json({ limit: "50kb" }));
 
-// TEMP DEBUG: Log incoming requests and outgoing responses in terminal (remove after testing)
-app.use((req, res, next) => {
-  const start = Date.now();
-  console.log(`[REQ] ${req.method} ${req.originalUrl}`, req.body && Object.keys(req.body).length ? req.body : "");
-  const originalJson = res.json.bind(res);
-  res.json = (body) => {
-    console.log(`[RES] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms)`, body);
-    return originalJson(body);
-  };
-  next();
-});
-
 // Health check
 app.get("/api/health", (_req, res) => {
   res.json({

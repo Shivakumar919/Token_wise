@@ -57,6 +57,10 @@ export async function extractWorkloadsFromText(
 
     const parsed = ExtractionResponseSchema.safeParse(rawJson);
     if (!parsed.success) {
+      // TEMP DEBUG: Log Zod validation failure details (remove after testing)
+      // console.error("[TEMP DEBUG] Zod validation failed:", JSON.stringify(parsed.error.flatten(), null, 2));
+      // console.error("[TEMP DEBUG] Raw Gemini JSON:", JSON.stringify(rawJson, null, 2));
+      // check if the error is due to missing required fields or incorrect types
       return {
         ok: false,
         manualFallback: true,

@@ -15,6 +15,8 @@ export const TaskTypeSchema = z.enum([
   "summarization",
   "extraction",
   "code",
+  "rag_qa",
+  "agentic",
   "other",
 ]);
 
@@ -25,21 +27,21 @@ export const QualityRequirementSchema = z.enum([
 ]);
 
 export const ExtractedWorkloadSchema = z.object({
-  provider: ProviderSchema.nullable(),
-  model: z.string().trim().min(1).nullable(),
-  monthlyRequests: z.number().int().positive().nullable(),
-  inputTokens: z.number().int().nonnegative().nullable(),
-  outputTokens: z.number().int().nonnegative().nullable(),
-  taskType: TaskTypeSchema.nullable(),
-  qualityRequirement: QualityRequirementSchema.nullable(),
-  repeatedPrefixPct: z.number().min(0).max(100).nullable(),
-  batchEligiblePct: z.number().min(0).max(100).nullable(),
-  inferredFields: z.array(z.string()).default([]),
+  provider: ProviderSchema.nullable().optional().default(null),
+  model: z.string().trim().min(1).nullable().optional().default(null),
+  monthlyRequests: z.number().int().positive().nullable().optional().default(null),
+  inputTokens: z.number().int().nonnegative().nullable().optional().default(null),
+  outputTokens: z.number().int().nonnegative().nullable().optional().default(null),
+  taskType: TaskTypeSchema.nullable().optional().default(null),
+  qualityRequirement: QualityRequirementSchema.nullable().optional().default(null),
+  repeatedPrefixPct: z.number().min(0).max(100).nullable().optional().default(null),
+  batchEligiblePct: z.number().min(0).max(100).nullable().optional().default(null),
+  inferredFields: z.array(z.string()).nullable().optional().transform((v) => v ?? []),
 });
 
 export const ExtractionResponseSchema = z.object({
   workloads: z.array(ExtractedWorkloadSchema).min(1),
-  assumptions: z.array(z.string()).default([]),
+  assumptions: z.array(z.string()).nullable().optional().transform((v) => v ?? []),
 });
 
 export type ExtractionResponse = z.infer<typeof ExtractionResponseSchema>;

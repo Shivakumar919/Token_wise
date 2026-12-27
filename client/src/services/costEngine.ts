@@ -12,6 +12,8 @@ export interface ModelPricing {
 }
 
 export const MODEL_PRICING: ModelPricing[] = [
+  { provider: "OpenAI", id: "gpt-4.1", name: "GPT-4.1", tier: "flagship", inputPer1M: 2.0, outputPer1M: 8.0, supportsCaching: true, supportsBatch: true },
+  { provider: "OpenAI", id: "gpt-4.1-mini", name: "GPT-4.1 mini", tier: "mid", inputPer1M: 0.4, outputPer1M: 1.6, supportsCaching: true, supportsBatch: true },
   { provider: "OpenAI", id: "gpt-4o", name: "GPT-4o", tier: "flagship", inputPer1M: 2.5, outputPer1M: 10.0, supportsCaching: true, supportsBatch: true },
   { provider: "OpenAI", id: "gpt-4o-mini", name: "GPT-4o mini", tier: "mid", inputPer1M: 0.15, outputPer1M: 0.6, supportsCaching: true, supportsBatch: true },
   { provider: "OpenAI", id: "gpt-4.1-nano", name: "GPT-4.1 nano", tier: "small", inputPer1M: 0.1, outputPer1M: 0.4, supportsCaching: true, supportsBatch: true },
@@ -94,7 +96,23 @@ export interface DashboardAnalysis {
   recommendations: OptimizationRecommendation[];
 }
 
-function getModelCost(
+export function resolveModelPricing(
+  provider: ProviderName,
+  model: string
+): { pricing: ModelPricing; isSupported: boolean } {
+  const normalized = model.trim().toLowerCase();
+  const exact = MODEL_PRICING.find(
+    (m) => m.id.toLowerCase() === normalized || m.name.toLowerCase() === normalized
+  );
+  if (exact) return { pricing: exact, isSupported: true };
+
+  const byProvider = MODEL_PRICING.find((m) => m.provider === provider);
+  if (byProvider) return { pricing: byProvider, isSupported: false };
+
+  return { pricing: MODEL_PRICING[0], isSupported: false };
+}
+
+export function getModelCost(
   pricing: ModelPricing,
   requests: number,
   inputTokens: number,
@@ -105,14 +123,34 @@ function getModelCost(
   return totalIn * pricing.inputPer1M + totalOut * pricing.outputPer1M;
 }
 
+const TASK_TIER_SCORES: Record<TaskType, Record<ModelTier, number>> = {
+  chat: { flagship: 95, mid: 88, small: 75 },
+  classification: { flagship: 92, mid: 90, small: 85 },
+  summarization: { flagship: 94, mid: 89, small: 78 },
+  extraction: { flagship: 95, mid: 90, small: 82 },
+  code: { flagship: 98, mid: 82, small: 62 },
+  rag_qa: { flagship: 96, mid: 87, small: 70 },
+  agentic: { flagship: 98, mid: 80, small: 58 },
+  other: { flagship: 94, mid: 86, small: 72 },
+};
+
+export function getTaskScore(model: ModelPricing, task: TaskType): number {
+  return TASK_TIER_SCORES[task]?.[model.tier] ?? 75;
+}
+
 function isTierEligible(tier: ModelTier, quality: QualityRequirement, task: TaskType): boolean {
+  if (quality === "cheapest") return true;
   if (quality === "frontier" || quality === "strict") {
-    return tier === "flagship" || (task !== "code" && tier === "mid");
+    return tier === "flagship";
+  }
+  // good_enough: small tier is only eligible for simpler tasks
+  if (tier === "small") {
+    return task === "classification" || task === "extraction" || task === "chat";
   }
   return true;
 }
 
-function pickRecommendedModel(
+export function pickRecommendedModel(
   current: ModelPricing,
   quality: QualityRequirement,
   task: TaskType,
@@ -124,23 +162,44 @@ function pickRecommendedModel(
 
   const eligible = MODEL_PRICING.filter((m) =>
     isTierEligible(m.tier, quality, task)
-  ).sort(
-    (a, b) =>
-      getModelCost(a, requests, inputTokens, outputTokens) -
-      getModelCost(b, requests, inputTokens, outputTokens)
   );
 
-  // Prefer mid-tier for good_enough if current is flagship, rather than jumping straight to smallest
-  if (quality === "good_enough" && current.tier === "flagship") {
-    const mid = eligible.find((m) => m.tier === "mid");
-    if (mid && getModelCost(mid, requests, inputTokens, outputTokens) < getModelCost(current, requests, inputTokens, outputTokens)) {
-      return mid;
-    }
+  if (quality === "cheapest") {
+    const byCost = [...eligible].sort(
+      (a, b) =>
+        getModelCost(a, requests, inputTokens, outputTokens) -
+        getModelCost(b, requests, inputTokens, outputTokens)
+    );
+    return byCost[0] ?? current;
   }
 
-  const cheapest = eligible[0];
-  if (cheapest && getModelCost(cheapest, requests, inputTokens, outputTokens) < getModelCost(current, requests, inputTokens, outputTokens)) {
-    return cheapest;
+  if (quality === "frontier") {
+    const byBenchmarkThenCost = [...eligible].sort((a, b) => {
+      const scoreDiff = getTaskScore(b, task) - getTaskScore(a, task);
+      if (scoreDiff !== 0) return scoreDiff;
+      return (
+        getModelCost(a, requests, inputTokens, outputTokens) -
+        getModelCost(b, requests, inputTokens, outputTokens)
+      );
+    });
+    return byBenchmarkThenCost[0] ?? current;
+  }
+
+  // good_enough: prioritize affordable models that satisfy minimum task quality
+  const currentCost = getModelCost(current, requests, inputTokens, outputTokens);
+  const byValue = [...eligible].sort((a, b) => {
+    const costA = getModelCost(a, requests, inputTokens, outputTokens);
+    const costB = getModelCost(b, requests, inputTokens, outputTokens);
+    const scoreA = getTaskScore(a, task);
+    const scoreB = getTaskScore(b, task);
+    // Prefer higher task score per dollar without picking the absolute cheapest if quality is too low
+    if (Math.abs(scoreA - scoreB) >= 8) return scoreB - scoreA;
+    return costA - costB;
+  });
+
+  const best = byValue[0];
+  if (best && getModelCost(best, requests, inputTokens, outputTokens) <= currentCost) {
+    return best;
   }
   return current;
 }
@@ -164,10 +223,7 @@ export function analyzeWorkloads(workloads: Workload[]): DashboardAnalysis {
     const inTok = Math.max(0, w.inputTokens || 0);
     const outTok = Math.max(0, w.outputTokens || 0);
 
-    const currentPricing =
-      MODEL_PRICING.find((m) => m.id === w.model) ??
-      MODEL_PRICING.find((m) => m.provider === w.provider) ??
-      MODEL_PRICING[0];
+    const { pricing: currentPricing } = resolveModelPricing(w.provider, w.model);
 
     const baselineCost = getModelCost(currentPricing, reqs, inTok, outTok);
 
@@ -263,7 +319,7 @@ export function analyzeWorkloads(workloads: Workload[]): DashboardAnalysis {
             m.tier === "small"
               ? "Lower reasoning depth on complex edge cases."
               : m.tier === "mid"
-              ? "Minimal quality delta; faster latency."
+              ? "Balanced cost and capability; verify on your task evals."
               : "Highest capability, highest token cost.",
         };
       })
